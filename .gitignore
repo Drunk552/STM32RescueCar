@@ -1,0 +1,29 @@
+# Keil MDK build outputs
+MDK-ARM/STM32RescueCar/
+MDK-ARM/*.lst
+
+# Keil user-specific files
+*.uvguix.*
+*.uvgui.*
+*.uvguix
+*.uvgui
+
+# Keil temporary/build files
+*.o
+*.d
+*.crf
+*.axf
+*.hex
+*.map
+*.lst
+*.htm
+*.dep
+*.lnp
+*.build_log.htm
+
+# Misc generated files
+*.bak
+*.tmp
+
+# VS Code local settings, optional
+.vscode/
