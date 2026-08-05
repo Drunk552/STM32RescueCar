@@ -1,93 +1,137 @@
+ï»¿/**
+ * @file SP2.c
+ * @brief PS2 æ‰‹æŸ„è¾“å…¥è§£ææ¨¡å—ã€‚
+ *
+ * æœ¬æ¨¡å—é€šè¿‡ SPI1 ä¸ PS2 æ¥æ”¶å™¨äº¤æ¢æ•°æ®ï¼Œæ ¡éªŒå¸§åŒæ­¥å­—å’Œå·¥ä½œæ¨¡å¼ï¼Œ
+ * å†å°†å·¦æ‘‡æ†è¾“å…¥è½¬æ¢ä¸º `MotionCommand_t`ã€‚ç”µæœºæ§åˆ¶ä¸åœ¨æœ¬æ¨¡å—å†…éƒ¨å±•å¼€ï¼Œ
+ * è€Œæ˜¯äº¤ç»™ motor æ¨¡å—æ‰§è¡Œï¼Œä¾¿äºåç»­è¿ç§»åˆ° FreeRTOS é˜Ÿåˆ—ã€‚
+ */
 #include "SP2.h"
 
+#define PS2_MODE_RED_LIGHT 0x73U
+#define PS2_FRAME_SYNC     0x5AU
+#define PS2_DEAD_ZONE      15
 
-
-static uint8_t PS2_Data[12]; // ÉÔÎ¢¼Ó´ó»º³åÇø·ÀÖ¹Òç³ö
+static uint8_t PS2_Data[12];
 static const uint8_t PS2_Cmd[9] = {0x01, 0x42, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
 
-static void PS2_DelayUs(uint32_t us) {
-    uint32_t count = us * 25; 
+/* ç»™ PS2 æ¥æ”¶å™¨é¢„ç•™å­—èŠ‚é—´éš”ï¼Œå…¼å®¹å“åº”è¾ƒæ…¢çš„æ¥æ”¶æ¨¡å—ã€‚ */
+static void PS2_DelayUs(uint32_t us)
+{
+    uint32_t count = us * 25U;
     while(count--);
 }
 
 /**
- * @brief  ÔöÇ¿°æÓ²¼şSPIÉ¨Ãè£º×Ô¶¯Ñ°ÕÒÖ¡Í·
+ * @brief æ‰«æ PS2 æ¥æ”¶å™¨å¹¶æ ¡éªŒåŸºç¡€å¸§åŒæ­¥ã€‚
+ * @retval 0 æ•°æ®å¸§æ— æ•ˆã€‚
+ * @retval å…¶ä»–å€¼ PS2 å½“å‰å·¥ä½œæ¨¡å¼ã€‚
+ *
+ * PS2 åè®®ä¸­ç¬¬ 3 ä¸ªå­—èŠ‚åº”ä¸º `0x5A`ï¼Œå¦‚æœä¸åŒæ­¥ï¼Œåç»­æ‘‡æ†æ•°æ®
+ * ä¸èƒ½ç”¨äºæ§åˆ¶ç”µæœºã€‚
  */
-static uint8_t PS2_Scan_Robust(void) {
+static uint8_t PS2_Scan_Robust(void)
+{
     PS2_CS_L();
-    PS2_DelayUs(20);
+    PS2_DelayUs(20U);
 
-    // Ó²¼ş SPI Á¬Ğø½»»» 9 ¸ö×Ö½Ú
     for(int i = 0; i < 9; i++) {
         HAL_SPI_TransmitReceive(&hspi1, (uint8_t *)&PS2_Cmd[i], &PS2_Data[i], 1, 10);
-        PS2_DelayUs(40); // Ôö´ó×Ö½Ú¼äÏ¶£¬¸ø¹ú²ú½ÓÊÕÆ÷¸ü¶à·´Ó¦Ê±¼ä
+        PS2_DelayUs(40U);
     }
     PS2_CS_H();
 
-    // --- ºËĞÄĞŞÕı£ºÖ¡Í¬²½ÅĞ¶Ï ---
-    // PS2Ğ­Òé¹æ¶¨£ºµÚÈı¸ö×Ö½Ú(index 2) ±ØĞëÊÇ 0x5A
-    // Èç¹û Data[2] ²»ÊÇ 0x5A£¬ËµÃ÷Êı¾İÍêÈ«´íÎ»£¬²»ÄÜÊ¹ÓÃ
-    if (PS2_Data[2] != 0x5A) {
-        return 0; // ÎŞĞ§Êı¾İ
+    /* å¸§åŒæ­¥å¤±è´¥æ—¶ç›´æ¥è¿”å›æ— æ•ˆï¼Œé¿å…ä½¿ç”¨é”™ä½æ‘‡æ†æ•°æ®ã€‚ */
+    if (PS2_Data[2] != PS2_FRAME_SYNC) {
+        return 0U;
     }
 
-    return PS2_Data[1]; // ·µ»ØÄ£Ê½ (0x73:ºìµÆ, 0x41:ÂÌµÆ)
+    return PS2_Data[1];
 }
 
-void PS2_HandleControl(void) {
-    uint8_t mode = PS2_Scan_Robust();
+/* å°† -128~127 é™„è¿‘çš„æ‘‡æ†åç§»é‡ç¼©æ”¾åˆ° -100~100ã€‚ */
+static int16_t PS2_ScalePercent(int value)
+{
+    value = value * 100 / 128;
 
-    // Èç¹û²»ÊÇºìµÆÄ£Ê½ (0x73)£¬»òÕßÖ¡Í¬²½Ê§°Ü£¬Ğ¡³µ±ØĞëÁ¢¿ÌÍ£»ú£¬·ÀÖ¹¡°·èÅÜ¡±
-    if (mode != 0x73) {
+    if (value > 100) {
+        return 100;
+    }
+
+    if (value < -100) {
+        return -100;
+    }
+
+    return (int16_t)value;
+}
+
+/**
+ * @brief è¯»å– PS2 æ‰‹æŸ„å¹¶ç”Ÿæˆè¿åŠ¨å‘½ä»¤ã€‚
+ * @param command ç”¨äºä¿å­˜è§£æåçš„è¿åŠ¨å‘½ä»¤ã€‚
+ * @retval 1 æˆåŠŸç”Ÿæˆæœ‰æ•ˆå‘½ä»¤ã€‚
+ * @retval 0 å‚æ•°ä¸ºç©ºã€æ•°æ®å¸§æ— æ•ˆæˆ–æ¨¡å¼ä¸æ­£ç¡®ã€‚
+ *
+ * åªæœ‰ PS2 å¤„äºçº¢ç¯æ¨¡å¼ `0x73` æ—¶æ‰å…è®¸æ§åˆ¶å°è½¦ã€‚
+ * æ‘‡æ†ä¸­ä½é™„è¿‘è®¾ç½®æ­»åŒºï¼Œé¿å…æœºæ¢°æŠ–åŠ¨å¯¼è‡´ç”µæœºè¯¯åŠ¨ä½œã€‚
+ */
+uint8_t PS2_ReadMotionCommand(MotionCommand_t *command)
+{
+    uint8_t mode = PS2_Scan_Robust();
+    int lx;
+    int ly;
+    int speed_y;
+    int steer_x;
+
+    if (command == 0) {
+        return 0U;
+    }
+
+    command->speed = 0;
+    command->steer = 0;
+    command->valid = 0U;
+    command->timestamp = HAL_GetTick();
+
+    if (mode != PS2_MODE_RED_LIGHT) {
+        return 0U;
+    }
+
+    lx = PS2_Data[7];
+    ly = PS2_Data[8];
+
+    speed_y = -(ly - 128);
+    steer_x = (lx - 128);
+
+    /* æ‘‡æ†æ­»åŒºç”¨äºæŠ‘åˆ¶ä¸­ä½æŠ–åŠ¨ï¼Œé¿å…å°è½¦é™æ­¢æ—¶è½»å¾®è¯¯åŠ¨ã€‚ */
+    if (abs(speed_y) < PS2_DEAD_ZONE) {
+        speed_y = 0;
+    }
+
+    if (abs(steer_x) < PS2_DEAD_ZONE) {
+        steer_x = 0;
+    }
+
+    command->speed = PS2_ScalePercent(speed_y);
+    command->steer = PS2_ScalePercent(steer_x);
+    command->valid = 1U;
+    command->timestamp = HAL_GetTick();
+
+    return 1U;
+}
+
+/**
+ * @brief PS2 æ§åˆ¶å‘¨æœŸå¤„ç†å‡½æ•°ã€‚
+ *
+ * è¯¥å‡½æ•°ç”±è£¸æœºè°ƒåº¦å™¨å‘¨æœŸè°ƒç”¨ã€‚æ— æ•ˆæ‰‹æŸ„æ•°æ®ä¼šç«‹å³è§¦å‘ç”µæœºåœæœºï¼Œ
+ * é¿å…å°è½¦ç»§ç»­æ‰§è¡Œä¸Šä¸€æ¡æœ‰æ•ˆå‘½ä»¤ã€‚
+ */
+void PS2_HandleControl(void)
+{
+    MotionCommand_t command;
+
+    if (PS2_ReadMotionCommand(&command) == 0U) {
         Motor_StopAll();
         return;
     }
 
-    // --- 2. Ö»ÓĞÔÚÄ£Ê½È·ÈÏÎª 0x73 (ºìµÆ) Ê±²Å¶ÁÈ¡Ò¡¸Ë ---
-    // ´ËÊ± Data[2]==0x5A£¬Êı¾İ¶ÔÆëÊÇ×¼È·µÄ
-    int lx = PS2_Data[7]; // ×óÒ¡¸Ë×óÓÒ
-    int ly = PS2_Data[8]; // ×óÒ¡¸ËÉÏÏÂ
-    int rx = PS2_Data[5]; // ÓÒÒ¡¸Ë×óÓÒ
-    int ry = PS2_Data[6]; // ÓÒÒ¡¸ËÉÏÏÂ
-
-    // --- 3. ¼ÆËãÂß¼­ ---
-    // Ò¡¸ËÖĞÎ»ÊÇ128¡£ÎÒÃÇÏÈ¼õÈ¥128£¬µÃµ½ -128 µ½ 127 µÄÇø¼ä
-    // ÏòÉÏÍÆ ly Ç÷Ïò 0£¬ÏòÏÂÍÆÇ÷Ïò 255
-    int speed_y = -(ly - 128); // ´ËÊ±£ºÍÆÇ°ÎªÕı(128)£¬À­ºóÎª¸º(-127)
-    int steer_x =  (lx - 128); // ´ËÊ±£ºÍÆÓÒÎªÕı£¬ÍÆ×óÎª¸º
-
-    // --- 4. ¶¯Ì¬ËÀÇø¿ØÖÆ (·Ç³£ÖØÒª£¡) ---
-    // ½â¾öÄã¡°²»²Ù×÷Ê±4ºÅµç»ú·è×ª¡±µÄÎÊÌâ£ºÈç¹ûÆ«ÒÆÁ¿ºÜĞ¡£¬Ç¿ĞĞ¹éÁã
-    if (abs(speed_y) < 15) speed_y = 0;
-    if (abs(steer_x) < 15) steer_x = 0;
-
-    // --- 5. ²îËÙÓ³Éä (×ó1,4  ÓÒ2,3) ---
-    int left_speed  = speed_y + steer_x;
-    int right_speed = speed_y - steer_x;
-
-    // Ëõ·Åµ½ 0-100 µÄ PWM ·¶Î§
-    left_speed = left_speed * 100 / 128;
-    right_speed = right_speed * 100 / 128;
-
-    // ÏŞ·ù
-    if (left_speed > 100) left_speed = 100; else if (left_speed < -100) left_speed = -100;
-    if (right_speed > 100) right_speed = 100; else if (right_speed < -100) right_speed = -100;
-
-    // --- 6. ×îÖÕÇı¶¯ ---
-    if (left_speed >= 0) {
-        Motor_Run(1, MOTOR_FORWARD, left_speed);
-        Motor_Run(4, MOTOR_FORWARD, left_speed);
-    } else {
-        Motor_Run(1, MOTOR_BACKWARD, -left_speed);
-        Motor_Run(4, MOTOR_BACKWARD, -left_speed);
-    }
-
-    if (right_speed >= 0) {
-        Motor_Run(2, MOTOR_FORWARD, right_speed);
-        Motor_Run(3, MOTOR_FORWARD, right_speed);
-    } else {
-        Motor_Run(2, MOTOR_BACKWARD, -right_speed);
-        Motor_Run(3, MOTOR_BACKWARD, -right_speed);
-    }
+    Motor_ApplyCommand(&command);
 }
-

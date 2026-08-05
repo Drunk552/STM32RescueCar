@@ -1,67 +1,96 @@
+ï»¿/**
+ * @file Openmv.c
+ * @brief OpenMV ä¸²å£åè®®è§£æžæ¨¡å—ã€‚
+ *
+ * å½“å‰ OpenMV åè®®ä¸º 3 å­—èŠ‚çŸ­å¸§ï¼š`0xEF + data + 0xFE`ã€‚
+ * `0xAA` è¡¨ç¤ºå‘çŽ°ä¼¤å‘˜ï¼Œ`0xBB` è¡¨ç¤ºè§£é™¤å‘çŽ°çŠ¶æ€ã€‚
+ * UART4 ä¸­æ–­ä¸­åªç»´æŠ¤è½»é‡çŠ¶æ€æœºï¼Œå‘¨æœŸå¤„ç†å‡½æ•°è´Ÿè´£ç”Ÿæˆä¸ŠæŠ¥æ¶ˆæ¯ã€‚
+ */
 #include "Openmv.h"
 
+#define OPENMV_FRAME_HEAD       0xEFU
+#define OPENMV_FRAME_TAIL       0xFEU
+#define OPENMV_FOUND_PERSON     0xAAU
+#define OPENMV_PERSON_CLEARED   0xBBU
+#define OPENMV_REPORT_PERIOD_MS 1000U
 
-uint8_t rx_byte = 0;
-uint8_t rx_state = STATE_IDLE;
-uint8_t temp_data = 0;
-uint8_t found_person_flag = 0; 
+static uint8_t rx_byte = 0U;
+static uint8_t rx_state = STATE_IDLE;
+static uint8_t temp_data = 0U;
+volatile uint8_t found_person_flag = 0U;
 
-// ³õÊ¼»¯£ºÆô¶¯ UART4 ÖÐ¶Ï½ÓÊÕ
-void OpenMV_Init(void) {
+/**
+ * @brief åˆå§‹åŒ– OpenMV ä¸²å£æŽ¥æ”¶ã€‚
+ *
+ * å½“å‰ä½¿ç”¨ UART4 å•å­—èŠ‚ä¸­æ–­æŽ¥æ”¶ã€‚åŽç»­å¦‚æžœåè®®å˜é•¿ï¼Œå»ºè®®æ”¹ä¸º
+ * UART DMA + IDLEï¼Œå¹¶å°†å®Œæ•´åè®®è§£æžç§»åŠ¨åˆ°è§†è§‰å¤„ç†ä»»åŠ¡ä¸­ã€‚
+ */
+void OpenMV_Init(void)
+{
     HAL_UART_Receive_IT(&huart4, &rx_byte, 1);
 }
 
 /**
- * @brief ´®¿ÚÖÐ¶Ï»Øµ÷º¯Êý (ÓÉ HAL ¿âÔÚÊÕµ½Êý¾ÝÊ±×Ô¶¯µ÷ÓÃ)
+ * @brief UART æŽ¥æ”¶å®Œæˆå›žè°ƒï¼Œç”¨äºŽè§£æž OpenMV çŸ­å¸§åè®®ã€‚
+ * @param huart è§¦å‘å›žè°ƒçš„ UART å¥æŸ„ã€‚
+ *
+ * å½“å‰åè®®åªæœ‰ 3 å­—èŠ‚ï¼Œå› æ­¤å›žè°ƒä¸­åªç»´æŠ¤è½»é‡çŠ¶æ€æœºå¹¶æ›´æ–°æ ‡å¿—ä½ã€‚
+ * ä¸­æ–­ä¸­ä¸ç›´æŽ¥å‘é€ LoRaï¼Œé¿å…é€šä¿¡é˜»å¡žå½±å“æŽ¥æ”¶é“¾è·¯ã€‚
  */
-void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart) {
+void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
+{
     if (huart->Instance == UART4) {
-        // --- ×´Ì¬»ú½âÎöÐ­Òé ---
         switch (rx_state) {
             case STATE_IDLE:
-                if (rx_byte == 0xEF) rx_state = STATE_DATA; // ×¥µ½Í·ÁË
+                if (rx_byte == OPENMV_FRAME_HEAD) {
+                    rx_state = STATE_DATA;
+                }
                 break;
 
             case STATE_DATA:
-                temp_data = rx_byte; // ´æÏÂÖÐ¼äµÄÊý¾ÝÄÚÈÝ
+                temp_data = rx_byte;
                 rx_state = STATE_TAIL;
                 break;
 
             case STATE_TAIL:
-                if (rx_byte == 0xFE) { // È·ÈÏÎ²²¿ÎÞÎó
-                    if (temp_data == 0xAA) found_person_flag = 1;      // ·¢ÏÖÉËÔ±
-                    else if (temp_data == 0xBB) found_person_flag = 0; // ÉËÔ±½â³ý
+                if (rx_byte == OPENMV_FRAME_TAIL) {
+                    if (temp_data == OPENMV_FOUND_PERSON) {
+                        found_person_flag = 1U;
+                    } else if (temp_data == OPENMV_PERSON_CLEARED) {
+                        found_person_flag = 0U;
+                    }
                 }
-                rx_state = STATE_IDLE; // »Øµ½³õÊ¼×´Ì¬£¬µÈ´ýÏÂÒ»°ü
+                rx_state = STATE_IDLE;
                 break;
 
             default:
                 rx_state = STATE_IDLE;
                 break;
         }
-        // ÖØÐÂ¿ªÆôÖÐ¶Ï£¬Ó­½ÓÏÂÒ»¸ö×Ö½Ú
+
         HAL_UART_Receive_IT(&huart4, &rx_byte, 1);
     }
 }
 
 /**
- * @brief 1ÃëÂË²¨ÉÏ±¨Âß¼­
- * @note  ·ÅÔÚ main.c µÄ while(1) ÖÐÖ´ÐÐ
+ * @brief å‘¨æœŸå¤„ç† OpenMV è¯†åˆ«çŠ¶æ€å¹¶å‘å¸ƒä¸ŠæŠ¥æ¶ˆæ¯ã€‚
+ *
+ * å‘çŽ°ä¼¤å‘˜åŽæŒ‰ 1 ç§’å‘¨æœŸå‘å¸ƒæŠ¥å‘Šï¼Œé¿å…æ¯æ¬¡è°ƒåº¦éƒ½è§¦å‘ LoRa å‘é€ã€‚
+ * è¯¥å‡½æ•°åªå‘å¸ƒç»“æž„åŒ–æ¶ˆæ¯ï¼Œä¸ç›´æŽ¥å¤„ç†é€šä¿¡ç»†èŠ‚ã€‚
  */
-void OpenMV_Process_With_Filter(void) {
-    static uint32_t last_report_tick = 0;
-    
-    if (found_person_flag == 1) {
-        uint32_t current_tick = HAL_GetTick();
-        
-        // ¼ä¸ô 1000ms ÇÒ±êÖ¾Î»Îª 1 Ê±²Å·¢ËÍ
-        if (current_tick - last_report_tick >= 1000) {
-            // ÕâÀïÒÔºó¶Ô½Ó GPS ×ø±ê
-            LoRa_Printf("Report: [·¢ÏÖÉËÔ±] | GPS: Lat:30.123, Lon:114.456\r\n");
-            
-            last_report_tick = current_tick;
-        }
+void OpenMV_Process_With_Filter(void)
+{
+    static uint32_t last_report_tick = 0U;
+    ReportMessage_t report;
+    uint32_t current_tick = HAL_GetTick();
+
+    if ((found_person_flag == 1U) && ((current_tick - last_report_tick) >= OPENMV_REPORT_PERIOD_MS)) {
+        report.type = REPORT_VICTIM_FOUND;
+        report.timestamp = current_tick;
+        report.mq2_voltage = mq2_value;
+        report.victim_found = found_person_flag;
+        AppReport_Publish(&report);
+
+        last_report_tick = current_tick;
     }
 }
-
-

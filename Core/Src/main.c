@@ -71,7 +71,7 @@ int main(void)
 {
 
   /* USER CODE BEGIN 1 */
-
+uint32_t debug_last_tick = 0U;
   /* USER CODE END 1 */
 
   /* MCU Configuration--------------------------------------------------------*/
@@ -107,13 +107,15 @@ int main(void)
   MX_USART3_UART_Init();
   MX_UART4_Init();
   /* USER CODE BEGIN 2 */
+	/* 初始化应用层模块，顺序上先准备调度和消息队列，再启动具体外设功能。 */
 	scheduler_init();
+	AppReport_Init();
 	Motor_Init();
 	Encoder_Init();
 	OpenMV_Init();
 	HAL_ADC_Start_DMA(&hadc1,DMA_buff,30);
   /* USER CODE END 2 */
-
+//static uint32_t debug_last_tick = 0U;
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
   while (1)
@@ -122,6 +124,14 @@ int main(void)
 
     /* USER CODE BEGIN 3 */
 		scheduler_run();
+
+    if ((HAL_GetTick() - debug_last_tick) >= 1000U) {
+    debug_last_tick = HAL_GetTick();
+    printf("tick=%lu,mq2=%.3f,found=%u\r\n",
+           HAL_GetTick(),
+           mq2_value,
+           found_person_flag);
+}
 		//LoRa_Printf("hello\r\n");
   }
   /* USER CODE END 3 */
@@ -207,3 +217,5 @@ void assert_failed(uint8_t *file, uint32_t line)
   /* USER CODE END 6 */
 }
 #endif /* USE_FULL_ASSERT */
+
+

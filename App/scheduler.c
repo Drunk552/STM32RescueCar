@@ -1,60 +1,55 @@
+ï»¿/**
+ * @file scheduler.c
+ * @brief è£¸æœºå‘¨æœŸä»»åŠ¡è°ƒåº¦å™¨ã€‚
+ *
+ * æœ¬æ¨¡å—é€šè¿‡ä»»åŠ¡è¡¨ç»´æŠ¤å„ä¸šåŠ¡å‡½æ•°çš„è¿è¡Œå‘¨æœŸï¼Œé€‚åˆä½œä¸ºå½“å‰è£¸æœºé˜¶æ®µçš„
+ * è½»é‡è°ƒåº¦æ–¹æ¡ˆã€‚åç»­è¿ç§»åˆ° FreeRTOS æ—¶ï¼Œä»»åŠ¡è¡¨ä¸­çš„å‡½æ•°å¯ä»¥åˆ†åˆ«è¿ç§»åˆ°
+ * æ§åˆ¶ã€ä¼ æ„Ÿå™¨ã€è§†è§‰å’Œé€šä¿¡ä»»åŠ¡ä¸­ã€‚
+ */
 #include "scheduler.h"
 
+static uint8_t task_num;
 
-// È«¾Ö±äÁ¿£¬ÓÃÓÚ´æ´¢ÈÎÎñÊıÁ¿
-uint8_t task_num;
-
+/**
+ * @brief è£¸æœºè°ƒåº¦ä»»åŠ¡é¡¹ã€‚
+ */
 typedef struct {
-    void (*task_func)(void);
-    uint32_t rate_ms;
-    uint32_t last_run;
+    void (*task_func)(void); /**< ä»»åŠ¡å‡½æ•°æŒ‡é’ˆã€‚ */
+    uint32_t rate_ms;        /**< ä»»åŠ¡è¿è¡Œå‘¨æœŸï¼Œå•ä½ msã€‚ */
+    uint32_t last_run;       /**< ä¸Šæ¬¡è¿è¡Œæ—¶é—´ï¼Œå•ä½ msã€‚ */
 } task_t;
 
-
-
-// ¾²Ì¬ÈÎÎñÊı×é£¬Ã¿¸öÈÎÎñ°üº¬ÈÎÎñº¯Êı¡¢Ö´ĞĞÖÜÆÚ£¨ºÁÃë£©ºÍÉÏ´ÎÔËĞĞÊ±¼ä£¨ºÁÃë£©
 static task_t scheduler_task[] =
 {
-    {mq2_proc,50,0},
-		//{motor_proc,10,0},
-		//{Encoder_proc,10,0},
-		{PS2_HandleControl,20,0},
-		{LoRa_proc,80,0},
-		{OpenMV_Process_With_Filter,50,0}
+    {mq2_proc, 50U, 0U},
+    {motor_proc, 10U, 0U},
+    {PS2_HandleControl, 20U, 0U},
+    {LoRa_proc, 80U, 0U},
+    {OpenMV_Process_With_Filter, 50U, 0U}
 };
 
 /**
- * @brief µ÷¶ÈÆ÷³õÊ¼»¯º¯Êı
- * ¼ÆËãÈÎÎñÊı×éµÄÔªËØ¸öÊı£¬²¢½«½á¹û´æ´¢ÔÚ task_num ÖĞ
+ * @brief åˆå§‹åŒ–è°ƒåº¦å™¨ä»»åŠ¡æ•°é‡ã€‚
  */
 void scheduler_init(void)
 {
-    // ¼ÆËãÈÎÎñÊı×éµÄÔªËØ¸öÊı£¬²¢½«½á¹û´æ´¢ÔÚ task_num ÖĞ
     task_num = sizeof(scheduler_task) / sizeof(task_t);
 }
 
 /**
- * @brief µ÷¶ÈÆ÷ÔËĞĞº¯Êı
- * ±éÀúÈÎÎñÊı×é£¬¼ì²éÊÇ·ñÓĞÈÎÎñĞèÒªÖ´ĞĞ¡£Èç¹ûµ±Ç°Ê±¼äÒÑ¾­³¬¹ıÈÎÎñµÄÖ´ĞĞÖÜÆÚ£¬ÔòÖ´ĞĞ¸ÃÈÎÎñ²¢¸üĞÂÉÏ´ÎÔËĞĞÊ±¼ä
+ * @brief è¿è¡Œè£¸æœºå‘¨æœŸè°ƒåº¦å™¨ã€‚
+ *
+ * æ¯æ¬¡ä¸»å¾ªç¯è°ƒç”¨æ—¶éå†ä»»åŠ¡è¡¨ï¼Œè¾¾åˆ°å‘¨æœŸçš„ä»»åŠ¡ç«‹å³æ‰§è¡Œã€‚
+ * å½“å‰è°ƒåº¦å™¨ä¸æ”¯æŒä¼˜å…ˆçº§å’Œé˜»å¡éš”ç¦»ï¼Œå› æ­¤é€šä¿¡ç­‰è€—æ—¶æ“ä½œéœ€è¦å°½é‡çŸ­ã€‚
  */
 void scheduler_run(void)
 {
-    // ±éÀúÈÎÎñÊı×éÖĞµÄËùÓĞÈÎÎñ
-    for (uint8_t i = 0; i < task_num; i++)
-    {
-        // »ñÈ¡µ±Ç°µÄÏµÍ³Ê±¼ä£¨ºÁÃë£©
+    for (uint8_t i = 0; i < task_num; i++) {
         uint32_t now_time = HAL_GetTick();
 
-        // ¼ì²éµ±Ç°Ê±¼äÊÇ·ñ´ïµ½ÈÎÎñµÄÖ´ĞĞÊ±¼ä
-        if (now_time >= scheduler_task[i].rate_ms + scheduler_task[i].last_run)
-        {
-            // ¸üĞÂÈÎÎñµÄÉÏ´ÎÔËĞĞÊ±¼äÎªµ±Ç°Ê±¼ä
+        if (now_time >= scheduler_task[i].rate_ms + scheduler_task[i].last_run) {
             scheduler_task[i].last_run = now_time;
-
-            // Ö´ĞĞÈÎÎñº¯Êı
             scheduler_task[i].task_func();
         }
     }
 }
-
-

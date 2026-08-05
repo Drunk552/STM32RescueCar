@@ -27,3 +27,6 @@ MDK-ARM/*.lst
 
 # VS Code local settings, optional
 .vscode/
+
+# Documentation
+/docs/简历项目优化修改步骤.md
