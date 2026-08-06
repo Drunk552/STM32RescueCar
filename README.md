@@ -62,10 +62,11 @@ HAL_Init
   -> Encoder_Init
   -> OpenMV_Init
   -> HAL_ADC_Start_DMA
+  -> (可选) RTOS_AppInit / RTOS_AppStart
   -> while(1) scheduler_run
 ```
 
-当前仍采用裸机周期调度，调度器位于 `App/scheduler.c`。
+当前默认仍采用裸机周期调度，调度器位于 `App/scheduler.c`。已加入可选的 FreeRTOS 空任务框架，`APP_FREERTOS_ENABLE` 默认为 0，尚未迁移现有业务逻辑。
 
 | 任务                           |  周期 | 职责                                  |
 | ------------------------------ | ----: | ------------------------------------- |
@@ -149,7 +150,7 @@ STM32RescueCar/
 
 后续计划中的改造：
 
-- 引入 FreeRTOS，将控制、驱动、采集、视觉和通信拆分为独立任务
+- 将现有业务逐步迁移到已建立的 FreeRTOS 任务框架
 - 使用 FreeRTOS Queue 替代当前裸机报告环形队列
 - 将 UART4 OpenMV 接收改为 DMA + IDLE
 - 将 ADC 采样处理改为 DMA 双缓冲 + 任务通知
@@ -170,7 +171,7 @@ MDK-ARM/STM32RescueCar.uvprojx
 5. 连接 ST-LINK 或其他调试器。
 6. 下载到 STM32F407ZGT6 开发板。
 
-当前环境未在命令行 PATH 中检测到 Keil 编译工具，因此本仓库内未提供自动命令行编译结果。提交前建议在 Keil 中执行一次全量编译。
+2026-08-06 已使用 Keil uVision 5.39 / ArmClang 6.21 完成全量编译，结果为 `0 Error(s), 0 Warning(s)`。当前编译验证对应 `APP_FREERTOS_ENABLE = 0` 的默认裸机兼容模式。
 
 ## 项目状态
 
@@ -184,7 +185,8 @@ MDK-ARM/STM32RescueCar.uvprojx
 - [X] 控制命令结构化
 - [X] 上报消息结构化
 - [X] 电机安全超时检查
-- [ ] FreeRTOS 任务化实现
+- [X] FreeRTOS 基础内核与六个空任务框架（默认关闭）
+- [ ] FreeRTOS 业务任务迁移
 - [ ] UART DMA + IDLE 接收改造
 - [ ] ADC DMA 双缓冲处理
 - [ ] 完整硬件回归测试

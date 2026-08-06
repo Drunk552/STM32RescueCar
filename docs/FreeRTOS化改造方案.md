@@ -22,6 +22,7 @@
 | RTOS Queue 替换 | 未完成 | 后续将 `app_report` 替换为 FreeRTOS Queue |
 | UART DMA + IDLE | 未完成 | 当前仍为 UART4 单字节中断 |
 | ADC DMA 双缓冲 | 设计中 | 当前已有 ADC DMA，后续增加半满/全满处理策略 |
+| FreeRTOS 基础内核与空任务 | 已完成 | 引入官方 FreeRTOS-Kernel V11.1.0 最小文件集和 GCC/ARM_CM4F（适配 ArmClang）移植层；默认不启动，业务未迁移 |
 
 ## 3. 目标任务划分
 
@@ -124,7 +125,7 @@ ADC DMA Half Complete / Complete
 
 1. 保持裸机工程可运行。
 2. 完成控制命令和报告消息结构化。
-3. 引入 FreeRTOS 但先只启动空任务框架。
+3. 已引入 FreeRTOS，但默认只保留空任务框架，不接管业务。
 4. 将 `LoRa_proc()` 迁移为 `CommTask`。
 5. 将 `PS2_HandleControl()` 迁移为 `ControlTask`。
 6. 将 `Motor_SafetyCheck()` 迁移为 `MotorTask`。

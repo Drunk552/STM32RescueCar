@@ -29,6 +29,8 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include "bsp_system.h"
+#include "FreeRTOSConfig.h"
+#include "freertos_app.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -114,6 +116,12 @@ uint32_t debug_last_tick = 0U;
 	Encoder_Init();
 	OpenMV_Init();
 	HAL_ADC_Start_DMA(&hadc1,DMA_buff,30);
+#if (APP_FREERTOS_ENABLE == 1)
+	if (RTOS_AppInit() != pdPASS) {
+		Error_Handler();
+	}
+	RTOS_AppStart();
+#endif
   /* USER CODE END 2 */
 //static uint32_t debug_last_tick = 0U;
   /* Infinite loop */
@@ -123,16 +131,17 @@ uint32_t debug_last_tick = 0U;
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
+#if (APP_FREERTOS_ENABLE == 0)
 		scheduler_run();
 
     if ((HAL_GetTick() - debug_last_tick) >= 1000U) {
     debug_last_tick = HAL_GetTick();
-    printf("tick=%lu,mq2=%.3f,found=%u\r\n",
-           HAL_GetTick(),
+    printf("tick=%u,mq2=%.3f,found=%u\r\n",
+           (unsigned int)HAL_GetTick(),
            mq2_value,
            found_person_flag);
 }
-		//LoRa_Printf("hello\r\n");
+#endif
   }
   /* USER CODE END 3 */
 }
